@@ -8,6 +8,7 @@ import datetime
 from snowflake.connector.encryption_util import SnowflakeEncryptionUtil
 from snowflake.connector.storage_client import SnowflakeFileEncryptionMaterial
 
+from target_snowflake.sql_utils import safe_key_part
 from .base_upload_client import BaseUploadClient
 
 
@@ -52,7 +53,7 @@ class S3UploadClient(BaseUploadClient):
         s3_key_prefix = self.connection_config.get('s3_key_prefix', '')
         timestamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
 
-        s3_key = f"{s3_key_prefix}pipelinewise_{stream}_{timestamp}_{os.path.basename(file)}"
+        s3_key = f"{s3_key_prefix}pipelinewise_{safe_key_part(stream)}_{timestamp}_{os.path.basename(file)}"
         self.logger.info('Target S3 bucket: %s, local file: %s, S3 key: %s', bucket, file, s3_key)
 
         # Encrypt csv if client side encryption enabled
