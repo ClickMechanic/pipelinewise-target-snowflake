@@ -9,6 +9,7 @@ from singer import get_logger
 from target_snowflake import flattening
 from target_snowflake import stream_utils
 from target_snowflake.file_format import FileFormat, FileFormatTypes
+from target_snowflake.sql_utils import quote_identifier
 
 from target_snowflake.exceptions import TooManyRecordsException, PrimaryKeyNotFoundException
 from target_snowflake.upload_clients.s3_upload_client import S3UploadClient
@@ -113,7 +114,7 @@ def column_trans(schema_property):
 
 def safe_column_name(name):
     """Generate SQL friendly column name"""
-    return f'"{name}"'.upper()
+    return quote_identifier(name.upper())
 
 
 def json_element_name(name):
@@ -366,9 +367,9 @@ class DbSync:
             sf_table_name = f'{sf_table_name}_temp'
 
         if without_schema:
-            return f'"{sf_table_name.upper()}"'
+            return quote_identifier(sf_table_name.upper())
 
-        return f'{self.schema_name}."{sf_table_name.upper()}"'
+        return f'{self.schema_name}.{quote_identifier(sf_table_name.upper())}'
 
     def record_primary_key_string(self, record):
         """Generate a unique PK string in the record"""
@@ -727,7 +728,7 @@ class DbSync:
 
         # Find the specific table
         columns = list(filter(lambda x: x['SCHEMA_NAME'] == self.schema_name.upper() and
-                                        f'"{x["TABLE_NAME"].upper()}"' == table_name,
+                                        quote_identifier(x["TABLE_NAME"].upper()) == table_name,
                               all_table_columns))
 
         columns_dict = {column['COLUMN_NAME'].upper(): column for column in columns}
@@ -802,11 +803,11 @@ class DbSync:
 
         if self.table_cache:
             found_tables = list(filter(lambda x: x['SCHEMA_NAME'] == self.schema_name.upper() and
-                                                 f'"{x["TABLE_NAME"].upper()}"' == table_name,
+                                                 quote_identifier(x["TABLE_NAME"].upper()) == table_name,
                                        self.table_cache))
         else:
             found_tables = [table for table in (self.get_tables([self.schema_name.upper()]))
-                            if f'"{table["TABLE_NAME"].upper()}"' == table_name]
+                            if quote_identifier(table["TABLE_NAME"].upper()) == table_name]
 
         if len(found_tables) == 0:
             query = self.create_table_query()
