@@ -384,9 +384,13 @@ class DbSync:
                     f"Available fields: {list(flatten.keys())}"
                 )
 
-            key_props.append(str(flatten[key_prop]))
+            # Tag each value with its type and serialise as JSON so that e.g. 10 and '10',
+            # or ('a,b', 'c') and ('a', 'b,c'), never map to the same batch slot.
+            # Prefer the raw value: flattening may JSON-dump an object into a plain string.
+            value = record.get(key_prop, flatten[key_prop])
+            key_props.append([type(value).__name__, value])
 
-        return ','.join(key_props)
+        return json.dumps(key_props, default=str)
 
     def put_to_stage(self, file, stream, count, temp_dir=None):
         """Upload file to snowflake stage"""

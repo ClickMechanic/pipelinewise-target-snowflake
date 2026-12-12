@@ -297,12 +297,19 @@ class TestDBSync(unittest.TestCase):
 
         # Single primary key string
         dbsync = db_sync.DbSync(minimal_config, stream_schema_message)
-        self.assertEqual(dbsync.record_primary_key_string({'id': 123}), '123')
+        self.assertEqual(dbsync.record_primary_key_string({'id': 123}), '[["int", 123]]')
 
         # Composite primary key string
         stream_schema_message['key_properties'] = ['id', 'c_str']
         dbsync = db_sync.DbSync(minimal_config, stream_schema_message)
-        self.assertEqual(dbsync.record_primary_key_string({'id': 123, 'c_str': 'xyz'}), '123,xyz')
+        self.assertEqual(dbsync.record_primary_key_string({'id': 123, 'c_str': 'xyz'}),
+                         '[["int", 123], ["str", "xyz"]]')
+
+        # Values whose str() forms coincide must not share a key
+        self.assertNotEqual(dbsync.record_primary_key_string({'id': 10, 'c_str': 'xyz'}),
+                            dbsync.record_primary_key_string({'id': '10', 'c_str': 'xyz'}))
+        self.assertNotEqual(dbsync.record_primary_key_string({'id': '1,2', 'c_str': 'xyz'}),
+                            dbsync.record_primary_key_string({'id': '1', 'c_str': '2,xyz'}))
 
         # Missing field as PK
         stream_schema_message['key_properties'] = ['invalid_col']
@@ -323,12 +330,13 @@ class TestDBSync(unittest.TestCase):
         # falsy PK field accepted
         stream_schema_message['key_properties'] = ['id']
         dbsync = db_sync.DbSync(minimal_config, stream_schema_message)
-        self.assertEqual(dbsync.record_primary_key_string({'id': 0, 'c_str': 'xyz'}), '0')
+        self.assertEqual(dbsync.record_primary_key_string({'id': 0, 'c_str': 'xyz'}), '[["int", 0]]')
 
         # falsy PK field accepted
         stream_schema_message['key_properties'] = ['id', 'c_bool']
         dbsync = db_sync.DbSync(minimal_config, stream_schema_message)
-        self.assertEqual(dbsync.record_primary_key_string({'id': 1, 'c_bool': False, 'c_str': 'xyz'}), '1,False')
+        self.assertEqual(dbsync.record_primary_key_string({'id': 1, 'c_bool': False, 'c_str': 'xyz'}),
+                         '[["int", 1], ["bool", false]]')
 
     @patch('target_snowflake.db_sync.DbSync.query')
     @patch('target_snowflake.db_sync.DbSync._load_file_merge')
