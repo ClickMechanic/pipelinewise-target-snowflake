@@ -3,6 +3,7 @@ Snowflake Upload Client
 """
 import os
 
+from target_snowflake.sql_utils import escape_string_literal
 from .base_upload_client import BaseUploadClient
 
 
@@ -23,7 +24,7 @@ class SnowflakeUploadClient(BaseUploadClient):
         stage = self.dblink.get_stage_name(stream)
 
         self.logger.info('Target internal stage: %s, local file: %s, key: %s', stage, normfile, key)
-        cmd = f"PUT 'file://{normfile}' '@{stage}' {compression}"
+        cmd = f"PUT 'file://{escape_string_literal(normfile)}' '@{escape_string_literal(stage)}' {compression}"
         self.logger.info(cmd)
 
         with self.dblink.open_connection() as connection:
@@ -37,7 +38,7 @@ class SnowflakeUploadClient(BaseUploadClient):
         stage = self.dblink.get_stage_name(stream)
 
         with self.dblink.open_connection() as connection:
-            connection.cursor().execute(f"REMOVE '@{stage}/{key}'")
+            connection.cursor().execute(f"REMOVE '@{escape_string_literal(f'{stage}/{key}')}'")
 
     def copy_object(self, copy_source: str, target_bucket: str, target_key: str, target_metadata: dict) -> None:
         raise NotImplementedError(
