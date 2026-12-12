@@ -193,9 +193,13 @@ class TestSchemaUtils(unittest.TestCase):
         self.assertEqual(stream_utils.stream_name_to_dict('my_schema-my_table'),
            {"catalog_name": None, "schema_name": "my_schema", "table_name": "my_table"})
 
-        # Singer stream name format (Default '-' separator)
-        self.assertEqual(stream_utils.stream_name_to_dict('my_catalog-my_schema-my_table'),
-            {"catalog_name": "my_catalog", "schema_name": "my_schema", "table_name": "my_table"})
+        # Only the first separator splits schema and table, later ones belong to the table name
+        self.assertEqual(stream_utils.stream_name_to_dict('my_schema-my-table'),
+            {"catalog_name": None, "schema_name": "my_schema", "table_name": "my-table"})
+        self.assertEqual(stream_utils.stream_name_to_dict('my_schema-x-y-my_table'),
+            {"catalog_name": None, "schema_name": "my_schema", "table_name": "x-y-my_table"})
+        self.assertNotEqual(stream_utils.stream_name_to_dict('my_schema-x-my_table'),
+                            stream_utils.stream_name_to_dict('my_schema-my_table'))
 
         # Snowflake table format (Custom '.' separator)
         self.assertEqual(stream_utils.stream_name_to_dict('my_table', separator='.'),
@@ -206,8 +210,8 @@ class TestSchemaUtils(unittest.TestCase):
             {"catalog_name": None, "schema_name": "my_schema", "table_name": "my_table"})
 
         # Snowflake table format (Custom '.' separator)
-        self.assertEqual(stream_utils.stream_name_to_dict('my_catalog.my_schema.my_table', separator='.'),
-            {"catalog_name": "my_catalog", "schema_name": "my_schema", "table_name": "my_table"})
+        self.assertEqual(stream_utils.stream_name_to_dict('my_schema.my.table', separator='.'),
+            {"catalog_name": None, "schema_name": "my_schema", "table_name": "my.table"})
 
     def test_get_incremental_key(self):
         """Test selecting incremental key column from schema message"""

@@ -274,6 +274,42 @@ class TestDBSync(unittest.TestCase):
         self.assertEqual(db_sync.safe_column_name("column name"), '"COLUMN NAME"')
 
     @patch('target_snowflake.db_sync.DbSync.query')
+    def test_table_name_keeps_distinct_streams_apart(self, query_patch):
+        query_patch.return_value = [{'type': 'CSV'}]
+        minimal_config = {
+            'account': "dummy-value",
+            'dbname': "dummy-value",
+            'user': "dummy-value",
+            'password': "dummy-value",
+            'warehouse': "dummy-value",
+            'default_target_schema': "default_schema",
+            'schema_mapping': {
+                'public': {'target_schema': 'public_schema'},
+                'x': {'target_schema': 'x_schema'},
+            },
+            'file_format': "dummy-value"
+        }
+
+        def sync_for(stream):
+            return db_sync.DbSync(minimal_config, {"stream": stream,
+                                                   "schema": {"properties": {"id": {"type": ["integer"]}}},
+                                                   "key_properties": ["id"]})
+
+        self.assertEqual(sync_for('public-customers').table_name('public-customers', False),
+                         'public_schema."CUSTOMERS"')
+        self.assertEqual(sync_for('x-customers').table_name('x-customers', False),
+                         'x_schema."CUSTOMERS"')
+
+        table_names = {
+            stream: sync_for(stream).table_name(stream, False)
+            for stream in ('public-customers', 'public-x-customers', 'public-x_customers',
+                           'public-x.customers', 'public-x-y-customers', 'x-customers')
+        }
+        self.assertEqual(table_names['public-x-customers'], 'public_schema."X-CUSTOMERS"')
+        self.assertEqual(table_names['public-x-y-customers'], 'public_schema."X-Y-CUSTOMERS"')
+        self.assertEqual(len(set(table_names.values())), len(table_names))
+
+    @patch('target_snowflake.db_sync.DbSync.query')
     def test_record_primary_key_string(self, query_patch):
         query_patch.return_value = [{'type': 'CSV'}]
         minimal_config = {

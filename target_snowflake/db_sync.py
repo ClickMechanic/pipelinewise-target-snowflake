@@ -359,8 +359,9 @@ class DbSync:
             return None
 
         stream_dict = stream_utils.stream_name_to_dict(stream_name)
-        table_name = stream_dict['table_name']
-        sf_table_name = table_name.replace('.', '_').replace('-', '_').lower()
+        # Keep '-' and '.' in the quoted identifier: mapping them to '_' would load distinct
+        # streams such as "x-customers" and "x_customers" into the same table.
+        sf_table_name = stream_dict['table_name'].lower()
 
         if is_temporary:
             sf_table_name = f'{sf_table_name}_temp'

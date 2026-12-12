@@ -95,20 +95,21 @@ def add_metadata_values_to_record(record_message):
 
 
 def stream_name_to_dict(stream_name, separator='-'):
-    """Transform stream name string to dictionary"""
+    """Transform stream name string to dictionary
+
+    Stream names are in <schema_name><separator><table_name> format. Only the first separator
+    splits the schema from the table: table names can contain the separator themselves, so any
+    further separators are kept in the table name. Otherwise distinct streams could resolve to
+    the same table, or select the schema named by a segment of a table name.
+    """
     catalog_name = None
     schema_name = None
     table_name = stream_name
 
-    # Schema and table name can be derived from stream if it's in <schema_nama>-<table_name> format
-    s_parts = stream_name.split(separator)
+    s_parts = stream_name.split(separator, 1)
     if len(s_parts) == 2:
         schema_name = s_parts[0]
         table_name = s_parts[1]
-    if len(s_parts) > 2:
-        catalog_name = s_parts[0]
-        schema_name = s_parts[1]
-        table_name = '_'.join(s_parts[2:])
 
     return {
         'catalog_name': catalog_name,
