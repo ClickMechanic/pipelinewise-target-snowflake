@@ -6,6 +6,7 @@ from typing import Dict, List
 from tempfile import mkstemp
 
 from target_snowflake import flattening
+from target_snowflake.sql_utils import stage_path_literal, string_literal
 
 
 def create_copy_sql(table_name: str,
@@ -19,8 +20,8 @@ def create_copy_sql(table_name: str,
                                   for i, c in enumerate(columns)])
 
     return f"COPY INTO {table_name} ({p_target_columns}) " \
-           f"FROM (SELECT {p_source_columns} FROM '@{stage_name}/{s3_key}') " \
-           f"FILE_FORMAT = (format_name='{file_format_name}')"
+           f"FROM (SELECT {p_source_columns} FROM {stage_path_literal(stage_name, s3_key)}) " \
+           f"FILE_FORMAT = (format_name={string_literal(file_format_name)})"
 
 
 def create_merge_sql(table_name: str,
@@ -38,8 +39,8 @@ def create_merge_sql(table_name: str,
 
     return f"MERGE INTO {table_name} t USING (" \
            f"SELECT {p_source_columns} " \
-           f"FROM '@{stage_name}/{s3_key}' " \
-           f"(FILE_FORMAT => '{file_format_name}')) s " \
+           f"FROM {stage_path_literal(stage_name, s3_key)} " \
+           f"(FILE_FORMAT => {string_literal(file_format_name)})) s " \
            f"ON {pk_merge_condition} " \
            f"WHEN MATCHED THEN UPDATE SET {p_update} " \
            "WHEN NOT MATCHED THEN " \
