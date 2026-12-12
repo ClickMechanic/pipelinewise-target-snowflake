@@ -116,6 +116,11 @@ def safe_column_name(name):
     return f'"{name}"'.upper()
 
 
+def quote_table_identifier(name):
+    """Quote a table name as a case sensitive Snowflake identifier, escaping embedded double quotes"""
+    return '"' + name.upper().replace('"', '""') + '"'
+
+
 def json_element_name(name):
     """Generate SQL friendly semi structured element reference name"""
     return f'"{name}"'
@@ -360,15 +365,17 @@ class DbSync:
 
         stream_dict = stream_utils.stream_name_to_dict(stream_name)
         table_name = stream_dict['table_name']
-        sf_table_name = table_name.replace('.', '_').replace('-', '_').lower()
+        # Periods are kept inside the quoted identifier: folding them to underscores would load
+        # distinct source tables (e.g. orders.backup and orders_backup) into the same target table.
+        sf_table_name = table_name.replace('-', '_').lower()
 
         if is_temporary:
             sf_table_name = f'{sf_table_name}_temp'
 
         if without_schema:
-            return f'"{sf_table_name.upper()}"'
+            return quote_table_identifier(sf_table_name)
 
-        return f'{self.schema_name}."{sf_table_name.upper()}"'
+        return f'{self.schema_name}.{quote_table_identifier(sf_table_name)}'
 
     def record_primary_key_string(self, record):
         """Generate a unique PK string in the record"""
@@ -727,7 +734,7 @@ class DbSync:
 
         # Find the specific table
         columns = list(filter(lambda x: x['SCHEMA_NAME'] == self.schema_name.upper() and
-                                        f'"{x["TABLE_NAME"].upper()}"' == table_name,
+                                        quote_table_identifier(x["TABLE_NAME"]) == table_name,
                               all_table_columns))
 
         columns_dict = {column['COLUMN_NAME'].upper(): column for column in columns}
@@ -802,11 +809,11 @@ class DbSync:
 
         if self.table_cache:
             found_tables = list(filter(lambda x: x['SCHEMA_NAME'] == self.schema_name.upper() and
-                                                 f'"{x["TABLE_NAME"].upper()}"' == table_name,
+                                                 quote_table_identifier(x["TABLE_NAME"]) == table_name,
                                        self.table_cache))
         else:
             found_tables = [table for table in (self.get_tables([self.schema_name.upper()]))
-                            if f'"{table["TABLE_NAME"].upper()}"' == table_name]
+                            if quote_table_identifier(table["TABLE_NAME"]) == table_name]
 
         if len(found_tables) == 0:
             query = self.create_table_query()
