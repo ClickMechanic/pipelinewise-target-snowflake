@@ -111,6 +111,19 @@ def column_trans(schema_property):
     return col_trans
 
 
+def escape_percent_signs(sql: str, param_names) -> str:
+    """Double every percent sign in sql except the %(name)s placeholders of the given parameter names.
+
+    The connector interpolates bound parameters with the Python % operator, so any other
+    percent sign, e.g. one inside a table or column name, would break the statement."""
+    names = sorted((re.escape(str(name)) for name in param_names), key=len, reverse=True)
+    if not names:
+        return sql.replace('%', '%%')
+
+    placeholder = re.compile(r'%\((?:' + '|'.join(names) + r')\)s|%')
+    return placeholder.sub(lambda match: match.group(0) if len(match.group(0)) > 1 else '%%', sql)
+
+
 def safe_column_name(name):
     """Generate SQL friendly column name"""
     return f'"{name}"'.upper()
@@ -341,7 +354,7 @@ class DbSync:
 
                     self.logger.debug("Running query: '%s' with Params %s", q, params)
 
-                    cur.execute(q, params)
+                    cur.execute(escape_percent_signs(q, params.keys()), params)
                     qid = cur.sfqid
 
                     # Raise exception if returned rows greater than max allowed records
