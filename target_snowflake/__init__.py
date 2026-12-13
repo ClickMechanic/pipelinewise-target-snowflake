@@ -5,6 +5,7 @@ import io
 import json
 import logging
 import os
+import re
 import sys
 import copy
 
@@ -34,6 +35,28 @@ logging.getLogger('snowflake.connector').setLevel(logging.WARNING)
 DEFAULT_BATCH_SIZE_ROWS = 100000
 DEFAULT_PARALLELISM = 0  # 0 The number of threads used to flush tables
 DEFAULT_MAX_PARALLELISM = 16  # Don't use more than this number of threads by default when flushing streams in parallel
+# Parsing, validation, flattening and deepcopy of messages are all recursive, so nesting must stay well
+# below the interpreter recursion limit for a message to be processed without a RecursionError.
+DEFAULT_MAX_MESSAGE_NESTING_DEPTH = 100
+
+_JSON_STRING_OR_BRACKET = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"|[\[\]{}]', re.DOTALL)
+
+
+def json_nesting_depth_exceeds(line: str, max_depth: int) -> bool:
+    """Return True if the JSON text nests objects/arrays deeper than max_depth, without recursing"""
+    if line.count('{') + line.count('[') <= max_depth:
+        return False
+
+    depth = 0
+    for token in _JSON_STRING_OR_BRACKET.finditer(line):
+        char = token.group()
+        if char in ('{', '['):
+            depth += 1
+            if depth > max_depth:
+                return True
+        elif char in ('}', ']'):
+            depth -= 1
+    return False
 
 
 def add_metadata_columns_to_schema(schema_message):
@@ -116,14 +139,22 @@ def persist_lines(config, lines, table_cache=None, file_format_type: FileFormatT
     flush_timestamp = datetime.utcnow()
     archive_load_files = config.get('archive_load_files', False)
     archive_load_files_data = {}
+    max_nesting_depth = config.get('max_message_nesting_depth', DEFAULT_MAX_MESSAGE_NESTING_DEPTH)
 
     # Loop over lines from stdin
     for line in lines:
+        if json_nesting_depth_exceeds(line, max_nesting_depth):
+            LOGGER.error('Skipping message nested deeper than %s levels: %.200s', max_nesting_depth, line)
+            continue
+
         try:
             o = json.loads(line)
         except json.decoder.JSONDecodeError:
             LOGGER.error('Unable to parse:\n%s', line)
             raise
+        except RecursionError:
+            LOGGER.error('Skipping message too deeply nested to parse: %.200s', line)
+            continue
 
         if 'type' not in o:
             raise Exception(f"Line is missing required key 'type': {line}")
