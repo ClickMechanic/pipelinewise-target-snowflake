@@ -84,6 +84,40 @@ def get_snowflake_statics(config):
     return table_cache, file_format_type
 
 
+def update_archive_load_files_min_max(archive_values: Dict, record: Dict, stream: str) -> None:
+    """Track min and max of the incremental key column for archived load file metadata.
+
+    Bookmark values come from source data, so a missing, null or not comparable value
+    must never abort the load: such values are skipped and the current min/max kept.
+    """
+    if 'column' not in archive_values:
+        return
+
+    incremental_key_column_name = archive_values['column']
+    incremental_key_value = record.get(incremental_key_column_name)
+    if incremental_key_value is None:
+        return
+
+    min_value = archive_values['min']
+    max_value = archive_values['max']
+
+    try:
+        if min_value is None or min_value > incremental_key_value:
+            min_value = incremental_key_value
+
+        if max_value is None or max_value < incremental_key_value:
+            max_value = incremental_key_value
+    except (TypeError, ArithmeticError):
+        LOGGER.warning(
+            "Skipping min/max tracking of %s for stream %s: value %r is not comparable with tracked values",
+            incremental_key_column_name, stream, incremental_key_value
+        )
+        return
+
+    archive_values['min'] = min_value
+    archive_values['max'] = max_value
+
+
 # pylint: disable=too-many-locals,too-many-branches,too-many-statements,invalid-name
 def persist_lines(config, lines, table_cache=None, file_format_type: FileFormatTypes = None) -> None:
     """Main loop to read and consume singer messages from stdin
@@ -174,19 +208,7 @@ def persist_lines(config, lines, table_cache=None, file_format_type: FileFormatT
                 records_to_load[stream][primary_key_string] = o['record']
 
             if archive_load_files and stream in archive_load_files_data:
-                # Keep track of min and max of the designated column
-                stream_archive_load_files_values = archive_load_files_data[stream]
-                if 'column' in stream_archive_load_files_values:
-                    incremental_key_column_name = stream_archive_load_files_values['column']
-                    incremental_key_value = o['record'][incremental_key_column_name]
-                    min_value = stream_archive_load_files_values['min']
-                    max_value = stream_archive_load_files_values['max']
-
-                    if min_value is None or min_value > incremental_key_value:
-                        stream_archive_load_files_values['min'] = incremental_key_value
-
-                    if max_value is None or max_value < incremental_key_value:
-                        stream_archive_load_files_values['max'] = incremental_key_value
+                update_archive_load_files_min_max(archive_load_files_data[stream], o['record'], stream)
 
             flush = False
             if row_count[stream] >= batch_size_rows:
