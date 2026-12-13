@@ -4,11 +4,20 @@ S3 Upload Client
 import os
 import boto3
 import datetime
+from urllib.parse import quote
 
 from snowflake.connector.encryption_util import SnowflakeEncryptionUtil
 from snowflake.connector.storage_client import SnowflakeFileEncryptionMaterial
 
 from .base_upload_client import BaseUploadClient
+
+# S3 user metadata is sent as HTTP headers and must be printable US-ASCII
+_METADATA_SAFE_CHARS = ''.join(chr(code) for code in range(0x20, 0x7f))
+
+
+def to_ascii_metadata_value(value) -> str:
+    """Percent-encode (as UTF-8) every character of value that S3 user metadata cannot carry"""
+    return quote(str(value), safe=_METADATA_SAFE_CHARS)
 
 
 class S3UploadClient(BaseUploadClient):
@@ -102,6 +111,7 @@ class S3UploadClient(BaseUploadClient):
         source_bucket, source_key = copy_source.split("/", 1)
         metadata = self.s3_client.head_object(Bucket=source_bucket, Key=source_key).get('Metadata', {})
         metadata.update(target_metadata)
+        metadata = {key: to_ascii_metadata_value(value) for key, value in metadata.items()}
         # https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3.html#S3.Client.copy_object
         self.s3_client.copy_object(CopySource=copy_source, Bucket=target_bucket, Key=target_key,
                                    Metadata=metadata, MetadataDirective="REPLACE")
