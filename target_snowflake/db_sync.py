@@ -111,6 +111,23 @@ def column_trans(schema_property):
     return col_trans
 
 
+def uppercase_identifier(name):
+    """Uppercase an identifier without merging distinct names.
+
+    str.upper/str.lower apply full Unicode case mappings that can expand or
+    fold characters (ß -> SS, ﬁ -> FI, ς -> Σ, ſ -> S), so two different source
+    names could end up as the same quoted identifier. Only characters with a
+    one-to-one uppercase form are uppercased; every other character is kept.
+    """
+    def _upper_char(char):
+        upper = char.upper()
+        if len(upper) == 1 and (upper == char or upper.lower() == char):
+            return upper
+        return char
+
+    return ''.join(_upper_char(char) for char in name)
+
+
 def safe_column_name(name):
     """Generate SQL friendly column name"""
     return f'"{name}"'.upper()
@@ -360,15 +377,17 @@ class DbSync:
 
         stream_dict = stream_utils.stream_name_to_dict(stream_name)
         table_name = stream_dict['table_name']
-        sf_table_name = table_name.replace('.', '_').replace('-', '_').lower()
+        sf_table_name = table_name.replace('.', '_').replace('-', '_')
 
         if is_temporary:
             sf_table_name = f'{sf_table_name}_temp'
 
-        if without_schema:
-            return f'"{sf_table_name.upper()}"'
+        sf_table_name = uppercase_identifier(sf_table_name)
 
-        return f'{self.schema_name}."{sf_table_name.upper()}"'
+        if without_schema:
+            return f'"{sf_table_name}"'
+
+        return f'{self.schema_name}."{sf_table_name}"'
 
     def record_primary_key_string(self, record):
         """Generate a unique PK string in the record"""
@@ -727,7 +746,7 @@ class DbSync:
 
         # Find the specific table
         columns = list(filter(lambda x: x['SCHEMA_NAME'] == self.schema_name.upper() and
-                                        f'"{x["TABLE_NAME"].upper()}"' == table_name,
+                                        f'"{uppercase_identifier(x["TABLE_NAME"])}"' == table_name,
                               all_table_columns))
 
         columns_dict = {column['COLUMN_NAME'].upper(): column for column in columns}
@@ -802,11 +821,11 @@ class DbSync:
 
         if self.table_cache:
             found_tables = list(filter(lambda x: x['SCHEMA_NAME'] == self.schema_name.upper() and
-                                                 f'"{x["TABLE_NAME"].upper()}"' == table_name,
+                                                 f'"{uppercase_identifier(x["TABLE_NAME"])}"' == table_name,
                                        self.table_cache))
         else:
             found_tables = [table for table in (self.get_tables([self.schema_name.upper()]))
-                            if f'"{table["TABLE_NAME"].upper()}"' == table_name]
+                            if f'"{uppercase_identifier(table["TABLE_NAME"])}"' == table_name]
 
         if len(found_tables) == 0:
             query = self.create_table_query()
